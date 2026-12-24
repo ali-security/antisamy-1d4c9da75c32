@@ -24,6 +24,7 @@
 package org.owasp.validator.html.scan;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 import org.owasp.validator.html.Policy;
 import org.owasp.validator.html.model.Attribute;
@@ -45,6 +46,23 @@ public class Constants {
     private static final String[] requiresClosingTags = {
     	"iframe", "script", "link"
     };
+
+    /*
+     * Tags whose content browsers parse as raw text. Comment delimiters do not
+     * hide anything inside them, so a preserved comment could close the tag
+     * and have the rest of its content parsed as markup.
+     */
+    static final Set<String> rawTextTags = new HashSet<String>(Arrays.asList(
+        "iframe", "noembed", "noframes", "noscript", "plaintext", "script",
+        "style", "textarea", "title", "xmp"
+    ));
+
+    /*
+     * Comment content that browsers would read as the end of the comment:
+     * "<!-->" and "<!--->" are closed right away and "--!>" closes a comment
+     * just like "-->" does. The rest of such a comment would be parsed as markup.
+     */
+    static final Pattern unsafeCommentContent = Pattern.compile("^-?>|--!>");
 
     static {
         Attribute paramNameAttr = new Attribute("name", Arrays.asList(Policy.ANYTHING_REGEXP), Collections.<String>emptyList(), null, null );

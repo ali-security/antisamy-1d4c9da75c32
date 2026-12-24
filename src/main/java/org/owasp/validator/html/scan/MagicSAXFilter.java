@@ -69,6 +69,8 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
 	private boolean isNofollowAnchors;
 	private boolean isValidateParamAsEmbed;
 	private boolean inCdata = false;
+	// number of raw text elements (textarea, xmp, ...) currently open in the output
+	private int rawTextDepth = 0;
     // From policy
     private boolean preserveComments;
     private int maxInputSize;
@@ -91,6 +93,7 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
         cssAttributes = null;
         cssScanner = null;
         inCdata = false;
+        rawTextDepth = 0;
 
     }
 
@@ -121,10 +124,26 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
 
 		if (preserveComments) {
 			String value = text.toString();
+			if (rawTextDepth > 0) {
+				// Browsers read the content of raw text elements as plain text, so
+				// the comment would not hide its content and could close the element.
+				addError(ErrorMessageUtil.ERROR_COMMENT_REMOVED, new Object[] {
+					HTMLEntityEncoder.htmlEntityEncode(value)
+				});
+				return;
+			}
 			// Strip conditional directives regardless of the
 			// PRESERVE_COMMENTS setting.
 			if (value != null) {
                 value = conditionalDirectives.matcher(value).replaceAll("");
+				if (Constants.unsafeCommentContent.matcher(value).find()) {
+					// Browsers would end the comment early and parse the rest
+					// of it as markup, so it can't be preserved.
+					addError(ErrorMessageUtil.ERROR_COMMENT_REMOVED, new Object[] {
+						HTMLEntityEncoder.htmlEntityEncode(value)
+					});
+					return;
+				}
 				super.comment(new XMLString(value.toCharArray(), 0, value.length()), augs);
 			}
 		}
@@ -205,6 +224,9 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
 			// keep or truncate means the end-tag stays intact
 			operations.pop();
 			super.endElement(element, augs);
+			if (Constants.rawTextTags.contains(element.localpart.toLowerCase())) {
+				rawTextDepth--;
+			}
 		}
 	}
 
@@ -396,6 +418,10 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
 		} else if ( Ops.KEEP.equals(operations.peek())) {
 			// copy the element, but only copy accepted attributes
 			super.startElement(element, validattributes, augs);
+		}
+		if ((Ops.TRUNCATE.equals(operations.peek()) || Ops.KEEP.equals(operations.peek()))
+				&& Constants.rawTextTags.contains(tagNameLowerCase)) {
+			rawTextDepth++;
 		}
 	}
 
